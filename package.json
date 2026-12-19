@@ -1,0 +1,71 @@
+{
+  "name": "@webship-js/shadcn-ui-steps",
+  "version": "2.0.0",
+  "description": "Cucumber step definitions for apps built with shadcn/ui on its Radix base: modals and sheets, action menus, pickers, comboboxes and the command palette, tabs, accordion items, popovers, tooltips, toasts, checkboxes, switches, radio options and form errors, found by their roles and labels and waiting on the components' own state and the end of their animations, never a fixed time. For webship-js.",
+  "main": "tests/step-definitions/shadcn-ui-helpers.js",
+  "files": [
+    "tests/step-definitions/",
+    "tests/features/",
+    "demo-src/",
+    "assets/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "cucumber-js --config cucumber.js",
+    "test:dry": "cucumber-js --config cucumber.js --dry-run",
+    "test:examples": "node tests/check-examples.js",
+    "test:paths": "node tests/check-paths.js",
+    "test:must-fail": "node tests/check-must-fail.js",
+    "test:chromium": "BROWSER=chromium cucumber-js --config cucumber.js",
+    "test:firefox": "BROWSER=firefox cucumber-js --config cucumber.js",
+    "test:webkit": "BROWSER=webkit cucumber-js --config cucumber.js",
+    "test:headed": "HEADLESS=false cucumber-js --config cucumber.js",
+    "generate-reports": "generate-reports",
+    "test:fast": "SLOW_MO=0 cucumber-js --config cucumber.js",
+    "demo:build": "bash .github/scripts/build-demo.sh",
+    "demo:serve": "bash .github/scripts/serve-demo.sh"
+  },
+  "keywords": [
+    "webship-js",
+    "cucumber",
+    "playwright",
+    "bdd",
+    "react",
+    "step-definitions",
+    "shadcn",
+    "shadcn-ui",
+    "radix-ui",
+    "accessibility"
+  ],
+  "author": "Webship.co",
+  "funding": {
+    "type": "individual",
+    "url": "https://webship.co/sponsor"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/webship/shadcn-ui-steps.git"
+  },
+  "bugs": {
+    "url": "https://github.com/webship/shadcn-ui-steps/issues"
+  },
+  "homepage": "https://github.com/webship/shadcn-ui-steps#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">= 24.0"
+  },
+  "peerDependencies": {
+    "webship-js": "^2.0.21"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.0",
+    "webship-js": "^2.0.21"
+  },
+  "overrides": {
+    "@cucumber/cucumber": "^12"
+  }
+}
