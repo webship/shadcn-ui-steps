@@ -28,9 +28,9 @@ When(/^(?:I |we )?show the "([^"]*)" tab$/, async function (name) {
   const page = this.page;
   const tab = await tabOf(this, name);
   if (await tab.isDisabled()) throw h.failure(page, `Expected the "${name}" tab to be one to show, but it is disabled.`);
-  await tab.click();
+  await h.click(this, tab, name);
   const done = await h.waitFor(async () => (await tab.getAttribute('aria-selected')) === 'true'
-    && (await h.waitShown(await h.controlled(page, tab), 0)) === true);
+    && (await h.shownNow(await h.controlled(page, tab))) === true, this);
   if (done === true) return;
   throw h.failure(page, `Expected the "${name}" tab to be the open tab with its panel shown, but its aria-selected is "${await tab.getAttribute('aria-selected')}".`);
 });
@@ -49,7 +49,7 @@ Then(/^the "([^"]*)" tab should( not)? be (the open tab|available)$/, async func
   const page = this.page;
   const tab = await tabOf(this, name);
   const read = async () => (state === 'available' ? !(await tab.isDisabled()) : (await tab.getAttribute('aria-selected')) === 'true');
-  const done = await h.waitFor(async () => (await read()) === !not, 1000);
+  const done = await h.waitFor(async () => (await read()) === !not, this);
   if (done === true) return;
   const why = state === 'available' ? ` (it is ${not ? 'enabled' : 'disabled'})` : '';
   throw h.failure(page, `Expected the "${name}" tab ${not ? 'not ' : ''}to be ${state}, but it ${not ? 'is' : 'is not'}${why}.`);
@@ -98,13 +98,13 @@ When(/^(?:I |we )?(open|close) the "([^"]*)" accordion item$/, async function (a
   const page = this.page;
   const btn = await accordionButton(this, name);
   const open = (await btn.getAttribute('aria-expanded')) === 'true';
-  if (open !== (action === 'open')) await btn.click();
+  if (open !== (action === 'open')) await h.click(this, btn, name);
   const region = await regionOf(page, btn);
   const done = action === 'open'
-    ? await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) === 'true' && (await h.waitShown(region, 0)) === true)
-    : await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) === 'false' && (await h.waitGone(region, 0)) === true);
+    ? await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) === 'true' && (await h.shownNow(region)) === true, this)
+    : await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) === 'false' && (await h.goneNow(region)) === true, this);
   if (done === true) return;
-  throw h.failure(page, `Expected the "${name}" accordion item to ${action}, but its aria-expanded is "${await btn.getAttribute('aria-expanded')}" after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(page, `Expected the "${name}" accordion item to ${action}, but its aria-expanded is "${await btn.getAttribute('aria-expanded')}" after ${h.wait(this) / 1000} seconds.`);
 });
 
 /**
@@ -120,7 +120,7 @@ Then(/^the "([^"]*)" accordion item should be (open|closed)$/, async function (n
   const page = this.page;
   const btn = await accordionButton(this, name);
   const want = state === 'open' ? 'true' : 'false';
-  const done = await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) === want, 1000);
+  const done = await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) === want, this);
   if (done === true) return;
   throw h.failure(page, `Expected the "${name}" accordion item to be ${state}, but it is ${state === 'open' ? 'closed' : 'open'}.`);
 });

@@ -1,6 +1,6 @@
 {
   "name": "@webship-js/shadcn-ui-steps",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Cucumber step definitions for apps built with shadcn/ui on its Radix base: modals and sheets, action menus, pickers, comboboxes and the command palette, tabs, accordion items, popovers, tooltips, toasts, checkboxes, switches, radio options and form errors, found by their roles and labels and waiting on the components' own state and the end of their animations, never a fixed time. For webship-js.",
   "main": "tests/step-definitions/shadcn-ui-helpers.js",
   "files": [
@@ -9,6 +9,7 @@
     "demo-src/",
     "assets/",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
@@ -59,11 +60,11 @@
     "node": ">= 24.0"
   },
   "peerDependencies": {
-    "webship-js": "^2.0.21"
+    "webship-js": "^2.0.22"
   },
   "devDependencies": {
     "tsx": "^4.23.0",
-    "webship-js": "^2.0.21"
+    "webship-js": "^2.0.22"
   },
   "overrides": {
     "@cucumber/cucumber": "^12"

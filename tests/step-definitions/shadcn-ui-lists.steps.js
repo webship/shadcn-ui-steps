@@ -5,6 +5,7 @@
 
 const { When, Then } = require('@cucumber/cucumber');
 const h = require('./shadcn-ui-helpers');
+const { fillLocator } = require('webship-js/tests/step-definitions/webship');
 
 async function trigger(world, label, kind) {
   const c = await h.byLabel(world.page, label, ['combobox']);
@@ -18,21 +19,21 @@ const optionText = (els) => els.map((el) => (el.textContent || '').replace(/\s+/
 async function openList(world, label, kind) {
   const page = world.page;
   const btn = await trigger(world, label, kind);
-  if (await btn.getAttribute('aria-expanded') !== 'true') await btn.click();
+  if (await btn.getAttribute('aria-expanded') !== 'true') await h.click(world, btn, label);
   let box = null;
   const done = await h.waitFor(async () => {
     box = await h.controlled(page, btn);
-    return (await h.waitShown(box, 0)) === true;
-  });
-  if (done !== true) throw h.failure(page, `Expected the "${label}" ${kind} to open, but it is ${h.describe(await h.stateOf(box))} after ${h.WAIT / 1000} seconds.`);
+    return (await h.shownNow(box)) === true;
+  }, world);
+  if (done !== true) throw h.failure(page, `Expected the "${label}" ${kind} to open, but it is ${h.describe(await h.stateOf(box))} after ${h.wait(world) / 1000} seconds.`);
   return { btn, box };
 }
 
 async function closeList(world, btn) {
   if (await btn.getAttribute('aria-expanded') === 'true') {
     await world.page.keyboard.press('Escape');
-    await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) !== 'true');
-    await h.waitStill(world.page);
+    await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) !== 'true', world);
+    await h.waitStill(world.page, world);
   }
 }
 
@@ -69,9 +70,9 @@ When(/^(?:I |we )?pick "([^"]*)" in the "([^"]*)" picker$/, async function (text
     await closeList(this, btn);
     throw h.failure(page, `Expected "${text}" to be a choice of the "${label}" picker, but it is disabled.`);
   }
-  await option.click();
-  const done = await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) !== 'true' && (await valueOf(btn)).toLowerCase().includes(h.clean(text).toLowerCase()));
-  if (done === true) { await h.waitStill(page); return; }
+  await h.click(this, option, text);
+  const done = await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) !== 'true' && (await valueOf(btn)).toLowerCase().includes(h.clean(text).toLowerCase()), this);
+  if (done === true) { await h.waitStill(page, this); return; }
   throw h.failure(page, `Expected the "${label}" picker to show "${text}" once picked, but it shows "${await valueOf(btn)}".`);
 });
 
@@ -87,7 +88,7 @@ When(/^(?:I |we )?pick "([^"]*)" in the "([^"]*)" picker$/, async function (text
 Then(/^the "([^"]*)" (picker|combobox) should show "([^"]*)"$/, async function (label, kind, text) {
   const btn = await trigger(this, label, kind);
   const want = h.clean(text).toLowerCase();
-  const done = await h.waitFor(async () => (await valueOf(btn)).toLowerCase() === want);
+  const done = await h.waitFor(async () => (await valueOf(btn)).toLowerCase() === want, this);
   if (done === true) return;
   throw h.failure(this.page, `Expected the "${label}" ${kind} to show "${text}", but it shows "${await valueOf(btn)}".`);
 });
@@ -119,9 +120,9 @@ async function searchIn(world, label, text) {
   const { btn, box } = await openList(world, label, 'combobox');
   const input = box.getByRole('combobox').or(box.getByRole('searchbox')).or(box.getByRole('textbox')).first();
   if (await input.count() === 0) throw h.failure(page, `Expected the "${label}" combobox to open a search field, but it has none.`);
-  await input.fill(text);
-  await h.waitFor(async () => (await input.inputValue()) === text);
-  await h.waitStill(page);
+  await fillLocator(page, input, text, `the search field of the "${label}" combobox`);
+  await h.waitFor(async () => (await input.inputValue()) === text, world);
+  await h.waitStill(page, world);
   return { btn, box, input };
 }
 
@@ -141,9 +142,9 @@ When(/^(?:I |we )?search "([^"]*)" in the "([^"]*)" combobox(?: and pick "([^"]*
   if (!pick) return;
   const { option, texts } = await optionOf(box, pick);
   if (!option) throw h.failure(page, `Expected the "${label}" combobox to suggest "${pick}" for "${text}", but it suggests ${texts.map((t) => `"${t}"`).join(', ') || 'nothing'}.`);
-  await option.click();
-  const done = await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) !== 'true');
-  if (done === true) { await h.waitGone(box); return; }
+  await h.click(this, option, pick);
+  const done = await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) !== 'true', this);
+  if (done === true) { await h.waitGone(box, this); return; }
   throw h.failure(page, `Expected the "${label}" combobox to close once "${pick}" was picked, but it is still open.`);
 });
 
@@ -161,7 +162,7 @@ Then(/^the "([^"]*)" combobox should( not)? suggest "([^"]*)"$/, async function 
   const btn = await trigger(this, label, 'combobox');
   const box = await h.controlled(page, btn);
   if (await box.count() === 0) throw h.failure(page, `Expected the "${label}" combobox to be open, to read its suggestions, but it is closed.`);
-  const done = await h.waitFor(async () => Boolean((await optionOf(box, text)).option) === !not, not ? 300 : h.WAIT);
+  const done = await h.waitFor(async () => Boolean((await optionOf(box, text)).option) === !not, this);
   if (done === true) return;
   throw h.failure(page, `Expected the "${label}" combobox ${not ? 'not ' : ''}to suggest "${text}", but it ${not ? 'does' : 'does not'}.`, { found: (await optionOf(box, text)).texts.join(', ') || 'no suggestion' });
 });
@@ -181,7 +182,7 @@ Then(/^the "([^"]*)" combobox should say "([^"]*)"$/, async function (label, tex
   const box = await h.controlled(page, btn);
   if (await box.count() === 0) throw h.failure(page, `Expected the "${label}" combobox to be open, to read it, but it is closed.`);
   const re = h.textRe(text);
-  const done = await h.waitFor(async () => re.test(h.clean(await box.innerText())));
+  const done = await h.waitFor(async () => re.test(h.clean(await box.innerText())), this);
   if (done === true) return;
   throw h.failure(page, `Expected the "${label}" combobox to say "${text}", but it does not.`, { found: h.clean(await box.innerText()).slice(0, 200) });
 });

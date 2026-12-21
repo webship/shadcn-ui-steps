@@ -22,8 +22,8 @@ async function setTo(world, role, name, on, words) {
   const page = world.page;
   const c = await control(world, role, name);
   if (await c.isDisabled()) throw h.failure(page, `Expected the "${name}" ${role} to be one to ${words}, but it is disabled.`);
-  if ((await checked(c)) !== on) await c.click();
-  const done = await h.waitFor(async () => (await checked(c)) === on);
+  if ((await checked(c)) !== on) await h.click(world, c, name);
+  const done = await h.waitFor(async () => (await checked(c)) === on, world);
   if (done === true) return;
   throw h.failure(page, `Expected the "${name}" ${role} to be ${on ? 'on' : 'off'} after it was pressed, but its aria-checked is "${await c.getAttribute('aria-checked')}".`);
 }
@@ -127,8 +127,8 @@ When(/^(?:I |we )?pick "([^"]*)" in the "([^"]*)" radio group$/, async function 
   const page = this.page;
   const r = await radioOf(this, choice, group);
   if (await r.isDisabled()) throw h.failure(page, `Expected "${choice}" to be a choice of the "${group}" radio group, but it is disabled.`);
-  await r.click();
-  const done = await h.waitFor(() => checked(r));
+  await h.click(this, r, choice);
+  const done = await h.waitFor(() => checked(r), this);
   if (done === true) return;
   throw h.failure(page, `Expected "${choice}" to be picked in the "${group}" radio group after it was pressed, but it is not.`);
 });

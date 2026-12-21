@@ -25,7 +25,7 @@ async function fieldOf(world, label) {
  */
 Then(/^the "([^"]*)" field should( not)? be flagged as invalid$/, async function (label, not) {
   const f = await fieldOf(this, label);
-  const done = await h.waitFor(async () => (await h.invalidOf(f)) === !not, 2000);
+  const done = await h.waitFor(async () => (await h.invalidOf(f)) === !not, this);
   if (done === true) return;
   throw h.failure(this.page, `Expected the "${label}" field ${not ? 'not ' : ''}to be flagged as invalid, but it ${not ? 'is' : 'is not'}.`, { found: `aria-invalid="${await f.getAttribute('aria-invalid')}"` });
 });
@@ -42,12 +42,12 @@ Then(/^the "([^"]*)" field should( not)? be flagged as invalid$/, async function
 Then(/^the "([^"]*)" field should report (?:"([^"]*)"|no error)$/, async function (label, text) {
   const f = await fieldOf(this, label);
   if (text == null) {
-    const done = await h.waitFor(async () => (await h.errorsOf(f)).length === 0, 2000);
+    const done = await h.waitFor(async () => (await h.errorsOf(f)).length === 0, this);
     if (done === true) return;
     throw h.failure(this.page, `Expected the "${label}" field to report no error, but it reports "${(await h.errorsOf(f)).join('", "')}".`);
   }
   const re = h.textRe(text);
-  const done = await h.waitFor(async () => (await h.errorsOf(f)).some((e) => re.test(e)), 2000);
+  const done = await h.waitFor(async () => (await h.errorsOf(f)).some((e) => re.test(e)), this);
   if (done === true) return;
   const has = await h.errorsOf(f);
   throw h.failure(this.page, `Expected the "${label}" field to report "${text}", but it reports ${has.length ? `"${has.join('", "')}"` : 'no error'}.`);
@@ -85,7 +85,7 @@ Then(/^the "([^"]*)" form should show (\d+|no) errors?$/, async function (name, 
   const want = count === 'no' ? 0 : Number(count);
   const errors = form.first().locator('[data-slot=field-error], [role=alert]');
   const read = async () => (await errors.evaluateAll((els) => els.filter((e) => e.getClientRects().length > 0).map((e) => e.textContent.replace(/\s+/g, ' ').trim())));
-  const done = await h.waitFor(async () => (await read()).length === want, 2000);
+  const done = await h.waitFor(async () => (await read()).length === want, this);
   if (done === true) return;
   const has = await read();
   throw h.failure(page, `Expected the "${name}" form to show ${want} error(s), but it shows ${has.length}.`, { found: has.join(' | ') || 'no error' });

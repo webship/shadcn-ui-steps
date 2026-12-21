@@ -13,9 +13,9 @@ async function titles(page) {
 
 async function shownToast(world, title) {
   const t = h.toast(world.page, title);
-  const done = await h.waitShown(t);
+  const done = await h.waitShown(t, world);
   if (done === true) return t.first();
-  throw h.failure(world.page, `Expected the toast "${title}" to be shown, but it is ${h.describe(done)} after ${h.WAIT / 1000} seconds.`, { found: (await titles(world.page)).join(', ') || 'no toast' });
+  throw h.failure(world.page, `Expected the toast "${title}" to be shown, but it is ${h.describe(done)} after ${h.wait(world) / 1000} seconds.`, { found: (await titles(world.page)).join(', ') || 'no toast' });
 }
 
 /**
@@ -30,9 +30,9 @@ async function shownToast(world, title) {
 Then(/^the toast "([^"]*)" should( not)? be on screen$/, async function (title, not) {
   const page = this.page;
   if (!not) { await shownToast(this, title); return; }
-  const done = await h.waitGone(h.toast(page, title));
+  const done = await h.waitGone(h.toast(page, title), this);
   if (done === true) return;
-  throw h.failure(page, `Expected no toast "${title}" to be shown, but it is ${h.describe(done)} after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(page, `Expected no toast "${title}" to be shown, but it is ${h.describe(done)} after ${h.wait(this) / 1000} seconds.`);
 });
 
 /**
@@ -85,8 +85,8 @@ When(/^(?:I |we )?press "([^"]*)" in the "([^"]*)" toast$/, async function (labe
     const has = await t.getByRole('button').allInnerTexts();
     throw h.failure(page, `Expected the "${title}" toast to have a button "${label}", but it has none.`, { found: has.map(h.clean).join(', ') || 'no button' });
   }
-  await btn.first().click();
-  const done = await h.waitGone(h.toast(page, title));
+  await h.click(this, btn, label);
+  const done = await h.waitGone(h.toast(page, title), this);
   if (done !== true) throw h.failure(page, `Expected the "${title}" toast to close after "${label}", but it is ${h.describe(done)}.`);
 });
 
@@ -104,9 +104,9 @@ Then(/^the "([^"]*)" toast should go away by itself$/, async function (title) {
   await shownToast(this, title);
   // Hovering the toaster holds every toast: the pointer is moved off it first.
   await page.mouse.move(1, 1);
-  const done = await h.waitGone(h.toast(page, title));
+  const done = await h.waitGone(h.toast(page, title), this);
   if (done === true) return;
-  throw h.failure(page, `Expected the "${title}" toast to go away by itself, but it is still ${h.describe(done)} after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(page, `Expected the "${title}" toast to go away by itself, but it is still ${h.describe(done)} after ${h.wait(this) / 1000} seconds.`);
 });
 
 /**
@@ -120,7 +120,7 @@ Then(/^the "([^"]*)" toast should go away by itself$/, async function (title) {
  * Example #5: When we wait for the animations to finish
  */
 When(/^(?:I |we )?wait for the animations to finish$/, async function () {
-  const done = await h.waitStill(this.page);
+  const done = await h.waitStill(this.page, this);
   if (done === true) return;
-  throw h.failure(this.page, `Expected the animations of the page to finish, but some still run after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(this.page, `Expected the animations of the page to finish, but some still run after ${h.wait(this) / 1000} seconds.`);
 });
