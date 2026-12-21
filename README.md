@@ -85,6 +85,8 @@ module.exports = {
       launchUrl: process.env.LAUNCH_URL || 'http://127.0.0.1:8542',
       // The waits webship-js adds around each page, scenario and step (milliseconds).
       minWaitTime: { page: 3000, before_scenario: 0, after_scenario: 0, before_step: 0, after_step: 0 },
+      // The ceilings of the waits of the steps, in ms (webship-js's waitBudget; WEBSHIP_WAIT_LOOKUP, _STEP and _PAGE win).
+      timeouts: { lookup: 5000, step: 10000, page: 30000 },
     },
   },
 };
@@ -154,6 +156,10 @@ From there, copy the features of [`tests/features/demo/`](tests/features/demo/) 
 - **Animations.** The components animate in and out (CSS animations). A closing overlay keeps its role and
   `data-state="closed"` until its animation ends, then leaves the page. Each step waits for the state it wants and for
   the animations of the component to end (`Element.getAnimations()`), never for a fixed time.
+- **How long.** Each wait has a ceiling, never a pause: webship-js's `waitBudget`, `worldParameters.timeouts.step`
+  (10 seconds by default; `WEBSHIP_WAIT_STEP` wins), and a click waits for its element the lookup length
+  (`timeouts.lookup`, 5 seconds). The waits are webship-js's own (`eventually`, `pollPage`), a click goes through
+  `clickLocator` and a search field is filled with `fillLocator`, so a step that cannot act says why.
 - **The page behind a modal.** While a modal or a sheet is open, Radix hides the rest of the page from assistive
   technology (`aria-hidden`): the steps find a trigger behind it all the same, to check that the focus is back on it.
 - **Controls only while open.** Radix sets a trigger's `aria-controls` only while what it controls is open, and drops a

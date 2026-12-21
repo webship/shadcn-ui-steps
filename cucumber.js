@@ -75,6 +75,9 @@ module.exports = {
         beforeScenario: false,
         afterScenario: true,
       },
+      // The ceilings of the waits of the steps, in ms (webship-js's waitBudget; WEBSHIP_WAIT_LOOKUP, _STEP and _PAGE
+      // win): lookup for an element a step is about to click, step for the state a step waits for.
+      timeouts: { lookup: 5000, step: 10000, page: 30000 },
       // The waits webship-js adds around each page, scenario and step (milliseconds). The steps of
       // this pack wait on the components themselves (their state, the end of their transitions).
       minWaitTime: {

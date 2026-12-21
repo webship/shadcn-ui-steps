@@ -17,8 +17,9 @@
 // Toasts are drawn by the toaster the CLI adds (sonner): a list in a region named "Notifications", one item per toast,
 // with its title, description and action button.
 //
-// Everything builds on webship-js's own helpers (`friendly`, `failure`), so the steps fail the way the core webship-js
-// steps do.
+// Everything builds on webship-js's own helpers (`friendly`, `failure`, `waitBudget`, `eventually`, `pollPage`,
+// `clickLocator`, `fillLocator`), so the steps wait and fail the way the core webship-js steps do. No step sleeps, and
+// no wait has a time written in its code.
 
 const webship = require('webship-js/tests/step-definitions/webship');
 
@@ -51,11 +52,31 @@ function failure(page, message, details) {
   return webship.failure(page, message, info);
 }
 
-// The budget of each wait (milliseconds): a ceiling, not a pause. COMPONENT_WAIT_MS changes it (the must-fail run
-// uses 3000).
-const WAIT = Number(process.env.COMPONENT_WAIT_MS || 10000);
+// The budget of each wait (milliseconds): a ceiling, not a pause. It is webship-js's waitBudget(world, 'step'):
+// WEBSHIP_WAIT_STEP, then worldParameters.timeouts.step, then 10 seconds, kept below the step timeout.
+function wait(world) {
+  return webship.waitBudget(world, 'step');
+}
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// A length in ms, or the World (its configured wait).
+const lengthOf = (lengthOrWorld) => (typeof lengthOrWorld === 'number' && lengthOrWorld > 0 ? lengthOrWorld : wait(lengthOrWorld));
+
+// The World of a call, when it was given one instead of a length.
+const worldOf = (lengthOrWorld) => (lengthOrWorld && typeof lengthOrWorld === 'object' ? lengthOrWorld : undefined);
+
+/**
+ * Waits until `read()` gives a value `test` accepts, with webship-js's `eventually`, within a length (ms) or the
+ * World's configured wait. Returns true, or false when the wait ran out: the step then fails in its own words with
+ * what it read last. (eventually reads an error of read() as "not yet", so what it throws is the wait running out.)
+ */
+async function until(read, test, lengthOrWorld) {
+  try {
+    await webship.eventually(worldOf(lengthOrWorld), read, test, { timeout: lengthOf(lengthOrWorld) });
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 const esc = (s) => String(s).replace(/["\\]/g, '\\$&');
 
@@ -71,65 +92,65 @@ const clean = (t) => String(t || '').replace(/[\s\u200b]+/g, ' ').trim();
 // What an element is doing, read in the page: { shown, state, moving }. `moving` counts the finite animations running
 // on it or in it (an endless one, a spinner's, does not count).
 async function stateOf(locator) {
-  return locator.evaluate((el) => {
+  // evaluateAll reads the element as it is now (no wait): one that left the page reads as gone.
+  const states = await locator.evaluateAll((els) => els.slice(0, 1).map((el) => {
     const boxed = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
     const visible = (e) => e.isConnected && !e.hidden && (boxed(e) || [...e.querySelectorAll('*')].some(boxed));
     const moving = (el.getAnimations ? el.getAnimations({ subtree: true }) : [])
       .filter((a) => a.playState === 'running' && (!a.effect || !a.effect.getTiming || a.effect.getTiming().iterations !== Infinity)).length;
     return { shown: visible(el), state: el.getAttribute('data-state'), moving };
-  }, undefined, { timeout: 1000 }).catch(() => ({ shown: false, gone: true, state: null, moving: 0 }));
+  }));
+  return states[0] || { shown: false, gone: true, state: null, moving: 0 };
 }
 
-// Wait until the first element of `locator` is shown, not closing, and still. Returns true, or the last state seen.
-async function waitShown(locator, timeout = WAIT) {
-  const end = Date.now() + timeout;
+// The first element of `locator` read now: true when it is shown, not closing, and still; else the state seen.
+async function shownNow(locator) {
+  if (await locator.count() === 0) return { shown: false, gone: true };
+  const state = await stateOf(locator.first());
+  return state.shown && state.state !== 'closed' && state.moving === 0 ? true : state;
+}
+
+// `locator` read now: true when no element of it is shown and none is moving (removed, or hidden and still); else
+// the state of the first one still there.
+async function goneNow(locator) {
+  const n = await locator.count();
+  for (let i = 0; i < n; i += 1) {
+    const state = await stateOf(locator.nth(i));
+    if (state.shown || state.moving > 0) return state;
+  }
+  return true;
+}
+
+// Wait until the first element of `locator` is shown, not closing, and still, within a length (ms) or the World's
+// wait. Returns true, or the last state seen.
+async function waitShown(locator, lengthOrWorld) {
   let last = { shown: false, gone: true };
-  for (;;) {
-    if (await locator.count() > 0) {
-      last = await stateOf(locator.first());
-      if (last.shown && last.state !== 'closed' && last.moving === 0) return true;
-    } else {
-      last = { shown: false, gone: true };
-    }
-    if (Date.now() >= end) return last;
-    await sleep(40);
-  }
+  return (await until(async () => { last = await shownNow(locator); return last; }, (v) => v === true, lengthOrWorld)) ? true : last;
 }
 
-// Wait until no element of `locator` is shown and none is moving: closed and gone (removed, or hidden and still).
-async function waitGone(locator, timeout = WAIT) {
-  const end = Date.now() + timeout;
+// Wait until no element of `locator` is shown and none is moving: closed and gone. Returns true, or the last state.
+async function waitGone(locator, lengthOrWorld) {
   let last = { shown: true };
-  for (;;) {
-    const n = await locator.count();
-    if (n === 0) return true;
-    let any = false;
-    for (let i = 0; i < n; i += 1) {
-      last = await stateOf(locator.nth(i));
-      if (last.shown || last.moving > 0) { any = true; break; }
-    }
-    if (!any) return true;
-    if (Date.now() >= end) return last;
-    await sleep(40);
-  }
+  return (await until(async () => { last = await goneNow(locator); return last; }, (v) => v === true, lengthOrWorld)) ? true : last;
 }
 
 // Wait until `check` (an async function) returns true; returns true, or its last answer.
-async function waitFor(check, timeout = WAIT) {
-  const end = Date.now() + timeout;
+async function waitFor(check, lengthOrWorld) {
   let last;
-  for (;;) {
-    last = await check().catch((e) => e);
-    if (last === true) return true;
-    if (Date.now() >= end) return last;
-    await sleep(40);
-  }
+  return (await until(async () => { last = await check().catch((e) => e); return last; }, (v) => v === true, lengthOrWorld)) ? true : last;
 }
 
-// No finite animation running anywhere in the page.
-async function waitStill(page, timeout = WAIT) {
-  return waitFor(async () => (await page.evaluate(() => document.getAnimations()
-    .filter((a) => a.playState === 'running' && (!a.effect || !a.effect.getTiming || a.effect.getTiming().iterations !== Infinity)).length)) === 0, timeout);
+// No finite animation running anywhere in the page, read in the page with webship-js's pollPage. Returns true or false.
+async function waitStill(page, lengthOrWorld) {
+  return webship.pollPage(page, () => document.getAnimations()
+    .filter((a) => a.playState === 'running' && (!a.effect || !a.effect.getTiming || a.effect.getTiming().iterations !== Infinity)).length === 0,
+  null, lengthOf(lengthOrWorld));
+}
+
+// Click a located element with webship-js's clickLocator (the one visible match, Playwright's actionability, a
+// failure that says why not), within the World's lookup length.
+async function click(world, locator, name, hint) {
+  await webship.clickLocator(world.page, locator, name, { world, hint });
 }
 
 // How a state reads in a failure.
@@ -237,7 +258,13 @@ function toast(page, title) {
 }
 
 module.exports = {
-  WAIT, sleep, esc, textRe, clean, stateOf, waitShown, waitGone, waitFor, waitStill, describe,
+  wait, until, shownNow, goneNow, click, esc, textRe, clean, stateOf, waitShown, waitGone, waitFor, waitStill, describe,
   MODALS, modal, button, controlled, byLabel, field, describedBy, errorsOf, invalidOf, TOASTS, toast,
   friendly, failure,
 };
+
+// Deprecated, kept for 2.0.x: WAIT is wait() without a World (WEBSHIP_WAIT_STEP, or 10 seconds);
+// sleep() is no longer used by any step (a step waits on what the page shows, never for a time): it is webship-js's
+// waitOut, the one sanctioned wall-clock wait, for a project step that still calls it.
+Object.defineProperty(module.exports, 'WAIT', { enumerable: true, get: () => wait(undefined) });
+module.exports.sleep = (ms) => webship.waitOut(undefined, ms, 'a pause');

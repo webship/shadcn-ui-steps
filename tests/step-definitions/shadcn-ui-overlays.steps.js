@@ -8,15 +8,15 @@ const { When, Then } = require('@cucumber/cucumber');
 const h = require('./shadcn-ui-helpers');
 
 async function expectOpen(world, kind, name, locator) {
-  const done = await h.waitShown(locator);
+  const done = await h.waitShown(locator, world);
   if (done === true) return;
-  throw h.failure(world.page, `Expected the "${name}" ${kind} to be open, but it is ${h.describe(done)} after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(world.page, `Expected the "${name}" ${kind} to be open, but it is ${h.describe(done)} after ${h.wait(world) / 1000} seconds.`);
 }
 
 async function expectClosed(world, kind, name, locator) {
-  const done = await h.waitGone(locator);
+  const done = await h.waitGone(locator, world);
   if (done === true) return;
-  throw h.failure(world.page, `Expected the "${name}" ${kind} to be closed, but it is ${h.describe(done)} after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(world.page, `Expected the "${name}" ${kind} to be closed, but it is ${h.describe(done)} after ${h.wait(world) / 1000} seconds.`);
 }
 
 async function openModal(world, name, kind) {
@@ -40,7 +40,7 @@ When(/^(?:I |we )?open the "([^"]*)" (modal|sheet)(?: with the "([^"]*)" button)
   const label = by || name;
   const control = h.button(page, label).first();
   if (await control.count() === 0) throw h.failure(page, `Expected a button named "${label}" to open the "${name}" ${kind}, but the page has none.`);
-  await control.click();
+  await h.click(this, control, label);
   await expectOpen(this, kind, name, h.modal(page, name));
 });
 
@@ -59,8 +59,8 @@ When(/^(?:I |we )?close the "([^"]*)" (modal|sheet)$/, async function (name, kin
   const box = await openModal(this, name, kind);
   const close = box.getByRole('button', { name: 'Close', exact: true });
   const cancel = box.getByRole('button', { name: 'Cancel', exact: true });
-  if (await close.count() > 0) await close.first().click();
-  else if (await cancel.count() > 0) await cancel.first().click();
+  if (await close.count() > 0) await h.click(this, close, 'Close');
+  else if (await cancel.count() > 0) await h.click(this, cancel, 'Cancel');
   else await page.keyboard.press('Escape');
   await expectClosed(this, kind, name, h.modal(page, name));
 });
@@ -97,7 +97,7 @@ When(/^(?:I |we )?click outside the "([^"]*)" (modal|sheet)$/, async function (n
   const where = await box.boundingBox();
   const x = where && where.x > 10 ? 5 : (page.viewportSize() || { width: 1280 }).width - 5;
   await page.mouse.click(x, 5);
-  await h.waitStill(page);
+  await h.waitStill(page, this);
 });
 
 /**
@@ -128,7 +128,7 @@ Then(/^the "([^"]*)" (modal|sheet) should( not)? say "([^"]*)"$/, async function
   const box = await openModal(this, name, kind);
   await expectOpen(this, kind, name, box);
   const re = h.textRe(text);
-  const done = await h.waitFor(async () => re.test(h.clean(await box.innerText())) === !not, not ? 0 : h.WAIT);
+  const done = await h.waitFor(async () => re.test(h.clean(await box.innerText())) === !not, this);
   if (done === true) return;
   throw h.failure(page, `Expected the "${name}" ${kind} ${not ? 'not ' : ''}to say "${text}", but it ${not ? 'does' : 'does not'}.`, { found: h.clean(await box.innerText()).slice(0, 300) });
 });
@@ -151,7 +151,7 @@ When(/^(?:I |we )?press the "([^"]*)" button in the "([^"]*)" (modal|sheet)$/, a
     const has = await box.getByRole('button').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.textContent || '').trim()));
     throw h.failure(page, `Expected the "${name}" ${kind} to have a button named "${label}", but it has none.`, { found: has.join(', ') || 'no button' });
   }
-  await btn.first().click();
+  await h.click(this, btn, label);
 });
 
 /**
@@ -183,7 +183,7 @@ Then(/^the "([^"]*)" (modal|sheet) should( not)? ask for a confirmation$/, async
 Then(/^the focus should be inside the "([^"]*)" (modal|sheet)$/, async function (name, kind) {
   const page = this.page;
   const box = await openModal(this, name, kind);
-  const done = await h.waitFor(() => box.evaluate((el) => el.contains(document.activeElement)));
+  const done = await h.waitFor(() => box.evaluate((el) => el.contains(document.activeElement)), this);
   if (done === true) return;
   const at = await page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()} "${(a.getAttribute('aria-label') || a.textContent || '').trim().slice(0, 60)}"` : 'nothing'; });
   throw h.failure(page, `Expected the focus to be inside the "${name}" ${kind}, but it is on ${at}.`);
@@ -202,7 +202,7 @@ Then(/^the focus should be back on the "([^"]*)" button$/, async function (label
   const page = this.page;
   const btn = h.button(page, label, ['button', 'combobox']).first();
   if (await btn.count() === 0) throw h.failure(page, `Expected the focus to be back on the "${label}" button, but the page has no button of that name.`);
-  const done = await h.waitFor(() => btn.evaluate((el) => el === document.activeElement));
+  const done = await h.waitFor(() => btn.evaluate((el) => el === document.activeElement), this);
   if (done === true) return;
   const at = await page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()} "${(a.getAttribute('aria-label') || a.textContent || '').trim().slice(0, 60)}"` : 'nothing'; });
   throw h.failure(page, `Expected the focus to be back on the "${label}" button, but it is on ${at}.`);
@@ -228,10 +228,10 @@ async function popoverOf(world, label) {
 When(/^(?:I |we )?open the popover of the "([^"]*)" button$/, async function (label) {
   const page = this.page;
   const { btn } = await popoverOf(this, label);
-  if (await btn.getAttribute('aria-expanded') !== 'true') await btn.click();
-  const done = await h.waitFor(async () => (await h.waitShown(await h.controlled(page, btn), 0)) === true);
+  if (await btn.getAttribute('aria-expanded') !== 'true') await h.click(this, btn, label);
+  const done = await h.waitFor(async () => (await h.shownNow(await h.controlled(page, btn))) === true, this);
   if (done === true) return;
-  throw h.failure(page, `Expected the popover of the "${label}" button to be open, but it is ${h.describe(await h.stateOf(await h.controlled(page, btn)))} after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(page, `Expected the popover of the "${label}" button to be open, but it is ${h.describe(await h.stateOf(await h.controlled(page, btn)))} after ${h.wait(this) / 1000} seconds.`);
 });
 
 /**
@@ -247,13 +247,13 @@ Then(/^the popover of the "([^"]*)" button should( not)? be on screen$/, async f
   const page = this.page;
   const { btn } = await popoverOf(this, label);
   if (not) {
-    const done = await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) !== 'true' && (await h.waitGone(page.locator('[data-radix-popper-content-wrapper] [role=dialog]'), 0)) === true);
+    const done = await h.waitFor(async () => (await btn.getAttribute('aria-expanded')) !== 'true' && (await h.goneNow(page.locator('[data-radix-popper-content-wrapper] [role=dialog]'))) === true, this);
     if (done === true) return;
     throw h.failure(page, `Expected the popover of the "${label}" button to be closed, but it is open.`);
   }
-  const done = await h.waitFor(async () => (await h.waitShown(await h.controlled(page, btn), 0)) === true);
+  const done = await h.waitFor(async () => (await h.shownNow(await h.controlled(page, btn))) === true, this);
   if (done === true) return;
-  throw h.failure(page, `Expected the popover of the "${label}" button to be open, but it is ${h.describe(await h.stateOf(await h.controlled(page, btn)))} after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(page, `Expected the popover of the "${label}" button to be open, but it is ${h.describe(await h.stateOf(await h.controlled(page, btn)))} after ${h.wait(this) / 1000} seconds.`);
 });
 
 /**
@@ -300,9 +300,9 @@ When(/^(?:I |we )?show the tooltip of the "([^"]*)" button$/, async function (la
   const btn = h.button(page, label).first();
   if (await btn.count() === 0) throw h.failure(page, `Expected a button named "${label}" with a tooltip, but the page has none.`);
   await btn.hover();
-  const done = await h.waitFor(async () => (await h.waitShown(await tooltipOf(page, btn), 0)) === true);
+  const done = await h.waitFor(async () => (await h.shownNow(await tooltipOf(page, btn))) === true, this);
   if (done === true) return;
-  throw h.failure(page, `Expected the tooltip of the "${label}" button to open, but none opened after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(page, `Expected the tooltip of the "${label}" button to open, but none opened after ${h.wait(this) / 1000} seconds.`);
 });
 
 /**
@@ -319,7 +319,7 @@ When(/^(?:I |we )?move the pointer away from the "([^"]*)" button$/, async funct
   const btn = h.button(page, label).first();
   if (await btn.count() === 0) throw h.failure(page, `Expected a button named "${label}", but the page has none.`);
   await page.mouse.move(1, 1, { steps: 4 });
-  await h.waitGone(page.getByRole('tooltip'));
+  await h.waitGone(page.getByRole('tooltip'), this);
 });
 
 /**
@@ -364,7 +364,7 @@ const ANY = {
  */
 Then(/^no (modal|sheet|popover|menu|tooltip|toast) should be on screen$/, async function (kind) {
   const page = this.page;
-  const done = await h.waitGone(ANY[kind](page));
+  const done = await h.waitGone(ANY[kind](page), this);
   if (done === true) return;
-  throw h.failure(page, `Expected no ${kind} to be open, but one is ${h.describe(done)} after ${h.WAIT / 1000} seconds.`);
+  throw h.failure(page, `Expected no ${kind} to be open, but one is ${h.describe(done)} after ${h.wait(this) / 1000} seconds.`);
 });

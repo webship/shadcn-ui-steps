@@ -6,6 +6,7 @@
 
 const { When, Then } = require('@cucumber/cucumber');
 const h = require('./shadcn-ui-helpers');
+const { fillLocator } = require('webship-js/tests/step-definitions/webship');
 
 // The menu a button opens: the role menu labelled by the button.
 async function menuOf(world, label) {
@@ -19,9 +20,9 @@ async function menuOf(world, label) {
 
 async function openMenu(world, label) {
   const { btn, menu } = await menuOf(world, label);
-  if (await menu.count() === 0 || await btn.getAttribute('aria-expanded') !== 'true') await btn.click();
-  const done = await h.waitShown(menu);
-  if (done !== true) throw h.failure(world.page, `Expected the menu of the "${label}" button to open, but it is ${h.describe(done)} after ${h.WAIT / 1000} seconds.`);
+  if (await menu.count() === 0 || await btn.getAttribute('aria-expanded') !== 'true') await h.click(world, btn, label);
+  const done = await h.waitShown(menu, world);
+  if (done !== true) throw h.failure(world.page, `Expected the menu of the "${label}" button to open, but it is ${h.describe(done)} after ${h.wait(world) / 1000} seconds.`);
   return menu;
 }
 
@@ -66,7 +67,7 @@ async function walk(world, label, path) {
     if (await item.getAttribute('aria-expanded') !== 'true') await item.press('ArrowRight');
     const id = await item.getAttribute('id');
     const sub = page.locator(`[role=menu][aria-labelledby="${h.esc(id)}"]`);
-    const done = await h.waitShown(sub);
+    const done = await h.waitShown(sub, world);
     if (done !== true) throw h.failure(page, `Expected the sub-menu "${parts.slice(0, i + 1).join(' > ')}" of the "${label}" button to open, but it is ${h.describe(done)}.`);
     menu = sub;
   }
@@ -100,8 +101,8 @@ When(/^(?:I |we )?choose "([^"]*)" in the menu of the "([^"]*)" button$/, async 
   const page = this.page;
   const { item } = await walk(this, label, path);
   if (await item.getAttribute('aria-disabled') === 'true') throw h.failure(page, `Expected "${path}" to be a choice in the menu of the "${label}" button, but it is disabled.`);
-  await item.click();
-  const done = await h.waitGone(page.locator('[role=menu]'));
+  await h.click(this, item, path);
+  const done = await h.waitGone(page.locator('[role=menu]'), this);
   if (done !== true) throw h.failure(page, `Expected the menu of the "${label}" button to close after choosing "${path}", but it is ${h.describe(done)}.`);
 });
 
@@ -158,9 +159,9 @@ When(/^(?:I |we )?close the menu of the "([^"]*)" button$/, async function (labe
     const before = await open.count();
     if (before === 0) break;
     await page.keyboard.press('Escape');
-    await h.waitFor(async () => (await open.count()) < before, 2000);
+    await h.waitFor(async () => (await open.count()) < before, this);
   }
-  const done = await h.waitGone(page.locator('[role=menu]'));
+  const done = await h.waitGone(page.locator('[role=menu]'), this);
   if (done !== true) throw h.failure(page, `Expected the menu of the "${label}" button to close, but it is ${h.describe(done)}.`);
 });
 
@@ -172,8 +173,8 @@ function palette(page) {
 
 async function openPalette(world) {
   const p = palette(world.page);
-  const done = await h.waitShown(p);
-  if (done !== true) throw h.failure(world.page, `Expected the command palette to be open, but it is ${h.describe(done)} after ${h.WAIT / 1000} seconds.`);
+  const done = await h.waitShown(p, world);
+  if (done !== true) throw h.failure(world.page, `Expected the command palette to be open, but it is ${h.describe(done)} after ${h.wait(world) / 1000} seconds.`);
   return p.first();
 }
 
@@ -207,14 +208,14 @@ When(/^(?:I |we )?open the command palette(?: with the "([^"]*)" button| with th
   if (label) {
     const btn = h.button(page, label).first();
     if (await btn.count() === 0) throw h.failure(page, `Expected a button named "${label}" to open the command palette, but the page has none.`);
-    await btn.click();
+    await h.click(this, btn, label);
   } else {
     // A person pressing Control+K types a lower-case k: the app's key handler reads that.
     const combo = (keys || 'Control+K').replace(/\+([A-Z])$/, (m, k) => `+${k.toLowerCase()}`);
     await page.keyboard.press(combo);
   }
   const p = await openPalette(this);
-  const done = await h.waitFor(() => p.evaluate((el) => el.contains(document.activeElement)));
+  const done = await h.waitFor(() => p.evaluate((el) => el.contains(document.activeElement)), this);
   if (done !== true) throw h.failure(page, 'Expected the search field of the command palette to have the focus once it opened, but it has not.');
 });
 
@@ -230,8 +231,8 @@ When(/^(?:I |we )?open the command palette(?: with the "([^"]*)" button| with th
 When(/^(?:I |we )?search for "([^"]*)" in the command palette$/, async function (text) {
   const p = await openPalette(this);
   const input = p.getByRole('combobox').first();
-  await input.fill(text);
-  await h.waitFor(async () => (await input.inputValue()) === text);
+  await fillLocator(this.page, input, text, 'the search field of the command palette');
+  await h.waitFor(async () => (await input.inputValue()) === text, this);
 });
 
 /**
@@ -254,7 +255,7 @@ Then(/^the command palette should( not)? list "([^"]*)"(?: under "([^"]*)")?$/, 
       throw h.failure(page, `Expected the command palette to have a group "${group}", but it has none.`);
     }
   }
-  const done = await h.waitFor(async () => (await scope.count() > 0 && (await commandOf(scope.first(), text)) !== null) === !not, not ? 500 : h.WAIT);
+  const done = await h.waitFor(async () => (await scope.count() > 0 && (await commandOf(scope.first(), text)) !== null) === !not, this);
   if (done === true) return;
   const where = group ? ` under "${group}"` : '';
   throw h.failure(page, `Expected the command palette ${not ? 'not ' : ''}to list "${text}"${where}, but it ${not ? 'does' : 'does not'}.`, { found: (await commandsOf(p)).join(', ') || 'no command' });
@@ -272,7 +273,7 @@ Then(/^the command palette should( not)? list "([^"]*)"(?: under "([^"]*)")?$/, 
 Then(/^the command palette should say "([^"]*)"$/, async function (text) {
   const p = await openPalette(this);
   const re = h.textRe(text);
-  const done = await h.waitFor(async () => re.test(h.clean(await p.innerText())));
+  const done = await h.waitFor(async () => re.test(h.clean(await p.innerText())), this);
   if (done === true) return;
   throw h.failure(this.page, `Expected the command palette to say "${text}", but it does not.`, { found: h.clean(await p.innerText()).slice(0, 300) });
 });
@@ -311,8 +312,8 @@ When(/^(?:I |we )?run "([^"]*)" from the command palette$/, async function (text
   const cmd = await commandOf(p, text);
   if (!cmd) throw h.failure(page, `Expected the command palette to list "${text}", to run it, but it does not.`, { found: (await commandsOf(p)).join(', ') || 'no command' });
   if (await cmd.getAttribute('aria-disabled') === 'true') throw h.failure(page, `Expected "${text}" to be a command to run, but it is disabled in the command palette.`);
-  await cmd.click();
-  const done = await h.waitGone(palette(page));
+  await h.click(this, cmd, text);
+  const done = await h.waitGone(palette(page), this);
   if (done !== true) throw h.failure(page, `Expected the command palette to close after running "${text}", but it is ${h.describe(done)}.`);
 });
 
@@ -327,7 +328,7 @@ When(/^(?:I |we )?run "([^"]*)" from the command palette$/, async function (text
  */
 Then(/^the command palette should( not)? be on screen$/, async function (not) {
   const page = this.page;
-  const done = not ? await h.waitGone(palette(page)) : await h.waitShown(palette(page));
+  const done = not ? await h.waitGone(palette(page), this) : await h.waitShown(palette(page), this);
   if (done === true) return;
   throw h.failure(page, `Expected the command palette ${not ? 'not ' : ''}to be open, but it is ${h.describe(done)}.`);
 });
